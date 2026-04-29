@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>SRI Digital - Interfaz Contable Completa</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #fff; color: #333; min-height: 100vh; display: flex; flex-direction: column; }
+        
+        .system-header { 
+            background: linear-gradient(to bottom, #ffffff, #e1e9f5);
+            border-bottom: 1px solid #adc5e4;
+            padding: 4px 10px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header-input, .grid-input {
+            background: transparent; border: 1px solid transparent;
+            transition: all 0.1s;
+        }
+        .header-input { color: #0056b3; font-weight: bold; font-size: 13px; padding: 2px 5px; }
+        .grid-input { width: 100%; height: 26px; padding: 0 4px; font-size: 11px; color: #333; }
+
+        .editable-active {
+            background: white !important;
+            border: 1px solid #3b82f6 !important;
+            color: #000 !important;
+            border-radius: 3px;
+        }
+
+        .grid-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .grid-table th { background: #f2f2f2; border: 1px solid #ccc; padding: 4px; font-weight: normal; text-align: left; color: #333; }
+        .grid-table td { border: 1px solid #ccc; padding: 0; }
+        
+        .btn-sys { background: #e1e1e1; border: 1px solid #999; padding: 2px 10px; border-radius: 2px; font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 5px; color: #333; }
+        .btn-sys:hover { background: #d0d0d0; }
+        .btn-save-green { background: #10b981; color: white; border-color: #059669; display: none; }
+        .btn-xml { background: #1d4ed8; color: white; border-color: #1e40af; }
+        .btn-xml:hover { background: #1e40af; }
+        .btn-xml:disabled { background: #9ca3af; border-color: #6b7280; cursor: not-allowed; }
+        
+        .record-counter-inline { color: #800000; font-family: 'Tahoma', sans-serif; font-size: 11px; font-weight: bold; margin-left: 15px; border-left: 1px solid #ccc; padding-left: 15px; }
+
+        .retention-container { margin-top: 200px; padding-bottom: 80px; border-top: 1px solid #ddd; }
+        .section-title { font-weight: bold; font-size: 14px; margin: 15px 0 10px 10px; color: #000; }
+        
+        .loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+
+        /* Toast notification */
+        #toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: #065f46; color: white; padding: 10px 24px;
+            border-radius: 6px; font-size: 13px; font-weight: bold;
+            display: none; z-index: 200; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader" class="loading">
+        <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-700 mb-2"></div>
+        <span id="loader-msg" class="font-bold text-blue-800 text-sm">Analizando documentos...</span>
+    </div>
+
+    <div id="toast">✅ XML generado y descargado correctamente</div>
+
+    <!-- CABECERA -->
+    <div class="system-header">
+        <div class="flex items-center gap-1">
+            <input type="text" id="periodo" class="header-input w-20" value="03/2026" readonly>
+            <input type="text" id="ruc_entidad" class="header-input w-32" value="0691709965001" readonly>
+            <input type="text" id="nombre_entidad" class="header-input w-[400px]" value="IGLESIA EVANGELICA BELEN EL TROJE" readonly>
+        </div>
+        <div class="flex gap-2 ml-auto border-l border-slate-300 pl-4">
+            <button id="btn-edit-header" class="btn-sys" onclick="toggleEditMode('header')"><i class="fa-solid fa-lock-open"></i> Editar Cabecera</button>
+            <button id="btn-save-header" class="btn-sys btn-save-green" onclick="toggleEditMode('header')"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+            <input type="file" id="pdfInput" class="hidden" accept="application/pdf">
+            <button onclick="document.getElementById('pdfInput').click()" class="btn-sys"><i class="fa-solid fa-file-pdf text-red-600"></i> Cargar PDF</button>
+            <button id="btn-generar-xml" class="btn-sys btn-xml" onclick="generarXML()" disabled>
+                <i class="fa-solid fa-file-code"></i> Generar XML
+            </button>
+        </div>
+    </div>
+
+    <!-- BARRA COMPRAS -->
+    <div class="p-1 px-3 flex justify-between bg-white border-b border-gray-300 text-[11px] items-center">
+        <div class="flex items-center">
+            <div class="flex gap-4 text-blue-700 mr-2">
+                <button id="btn-edit-compras" class="hover:underline" onclick="toggleEditMode('compras')">Editar</button>
+                <button id="btn-save-compras" class="hidden font-bold text-green-600 hover:underline" onclick="toggleEditMode('compras')">Guardar Cambios</button>
+                <button class="hover:underline">Eliminar</button>
+            </div>
+            <div class="record-counter-inline">Total Registros: <span id="total-count-compras">0</span> Compra(s)</div>
+        </div>
+        <div class="flex border border-gray-400">
+            <input type="text" id="searchBox" class="h-5 w-40 px-1 outline-none text-[11px]" placeholder="Filtrar Identificación..." onkeyup="filtrarTabla()">
+            <button class="bg-gray-100 px-2"><i class="fa-solid fa-magnifying-glass text-blue-500"></i></button>
+        </div>
+    </div>
+
+    <!-- TABLA COMPRAS -->
+    <div class="overflow-x-auto">
+        <table class="grid-table" id="table-compras">
+            <thead>
+                <tr>
+                    <th style="width: 13%;">Sustento</th>
+                    <th style="width: 9%;">Fecha ER</th>
+                    <th style="width: 10%;">Identificación</th>
+                    <th style="width: 12%;">Tipo Comprobante</th>
+                    <th>Comp. Venta</th>
+                    <th>Autorización</th>
+                    <th>Base 0%</th>
+                    <th>Base Dif. 0%</th>
+                    <th>Base No Obj.</th>
+                    <th>Monto IVA</th>
+                </tr>
+            </thead>
+            <tbody id="rows-compras"></tbody>
+        </table>
+    </div>
+
+    <!-- TABLA RETENCIONES -->
+    <div class="retention-container">
+        <div class="section-title">Retenciones en la Fuente Impuesto a la Renta</div>
+        <div class="p-1 px-3 flex items-center bg-white border-b border-gray-200 text-[11px]">
+            <div class="flex gap-4 text-blue-700 mr-2">
+                <button id="btn-edit-ret" class="hover:underline" onclick="toggleEditMode('retenciones')">Editar</button>
+                <button id="btn-save-ret" class="hidden font-bold text-green-600 hover:underline" onclick="toggleEditMode('retenciones')">Guardar Cambios</button>
+                <button class="hover:underline">Eliminar</button>
+            </div>
+            <div class="record-counter-inline">Total Registros: <span id="total-count-ret">0</span> Registro(s)</div>
+        </div>
+        <table class="grid-table" id="table-retenciones">
+            <thead>
+                <tr>
+                    <th>Cod. Retención</th>
+                    <th>Concepto</th>
+                    <th>Base Imponible</th>
+                    <th>% Retención</th>
+                    <th>Valor Retenido</th>
+                </tr>
+            </thead>
+            <tbody id="rows-retenciones"></tbody>
+        </table>
+    </div>
+
+    <script>
+        // ── Estado global de facturas cargadas ──────────────────────────────
+        let facturasData = [];
+
+        function toggleEditMode(section) {
+            let inputs, btnEdit, btnSave;
+            if (section === 'header') {
+                inputs = document.querySelectorAll('.header-input');
+                btnEdit = document.getElementById('btn-edit-header');
+                btnSave = document.getElementById('btn-save-header');
+            } else if (section === 'compras') {
+                inputs = document.querySelectorAll('#rows-compras .grid-input');
+                btnEdit = document.getElementById('btn-edit-compras');
+                btnSave = document.getElementById('btn-save-compras');
+            } else {
+                inputs = document.querySelectorAll('#rows-retenciones .grid-input');
+                btnEdit = document.getElementById('btn-edit-ret');
+                btnSave = document.getElementById('btn-save-ret');
+            }
+
+            const currentlyActive = btnEdit.style.display === 'none';
+
+            if (!currentlyActive) {
+                inputs.forEach(input => { input.readOnly = false; input.classList.add('editable-active'); });
+                btnEdit.style.display = 'none';
+                btnSave.style.display = (section === 'header') ? 'flex' : 'inline';
+            } else {
+                inputs.forEach(input => { input.readOnly = true; input.classList.remove('editable-active'); });
+                btnEdit.style.display = (section === 'header') ? 'flex' : 'inline';
+                btnSave.style.display = 'none';
+            }
+        }
+
+        function filtrarTabla() {
+            const filter = document.getElementById("searchBox").value.toUpperCase();
+            const rows = document.querySelectorAll("#rows-compras tr");
+            rows.forEach(row => {
+                const cell = row.cells[2];
+                if (cell) {
+                    const input = cell.querySelector('input');
+                    if (input) row.style.display = input.value.toUpperCase().indexOf(filter) > -1 ? "" : "none";
+                }
+            });
+        }
+
+        // ── Cargar PDF → llenar tablas ──────────────────────────────────────
+        const pdfInput = document.getElementById('pdfInput');
+        pdfInput.onchange = async () => {
+            if (!pdfInput.files[0]) return;
+
+            setLoader(true, 'Analizando documentos con IA...');
+            const formData = new FormData();
+            formData.append('file', pdfInput.files[0]);
+
+            try {
+                const res = await fetch('/procesar', { method: 'POST', body: formData });
+                if (!res.ok) throw new Error("Error en el servidor: " + res.status);
+
+                const data = await res.json();
+                facturasData = data.facturas ? data.facturas : (Array.isArray(data) ? data : []);
+
+                if (facturasData.length === 0) {
+                    alert("No se encontraron datos en el formato correcto.");
+                    return;
+                }
+
+                renderTablaCompras(facturasData);
+                renderTablaRetenciones(facturasData);
+
+                // Habilitar botón Generar XML
+                document.getElementById('btn-generar-xml').disabled = false;
+
+            } catch (e) {
+                console.error("Error capturado:", e);
+                alert("Hubo un problema al procesar el PDF. Revisa la consola.");
+            } finally {
+                setLoader(false);
+                pdfInput.value = "";
+            }
+        };
+
+        // ── Render tabla compras ────────────────────────────────────────────
+        function renderTablaCompras(lista) {
+            const tbody = document.getElementById('rows-compras');
+            tbody.innerHTML = "";
+
+            lista.forEach(f => {
+                const b0   = parseFloat(f.base_0)         || 0;
+                const bDif = parseFloat(f.base_dif_0)     || 0;
+                const bNo  = parseFloat(f.base_no_objeto) || 0;
+                const iva  = parseFloat(f.monto_iva)      || 0;
+
+                const tipoLabel = (() => {
+                    const t = (f.tipo_comp || '').toString().trim();
+                    if (t === '01' || t.startsWith('01')) return '01 FACTURA';
+                    if (t === '02' || t.startsWith('02')) return '02 NOTA DE VENTA';
+                    return t;
+                })();
+
+                tbody.innerHTML += `
+                <tr>
+                    <td><input class="grid-input" value="${f.sustento     || ''}" readonly></td>
+                    <td><input class="grid-input" value="${f.fecha_er     || ''}" readonly></td>
+                    <td><input class="grid-input" value="${f.ruc_id       || ''}" readonly></td>
+                    <td><input class="grid-input" value="${tipoLabel}"             readonly></td>
+                    <td><input class="grid-input" value="${f.num_venta    || ''}" readonly></td>
+                    <td><input class="grid-input" value="${f.autorizacion || ''}" readonly></td>
+                    <td><input class="grid-input text-right" value="${b0.toFixed(2)}"   readonly></td>
+                    <td><input class="grid-input text-right" value="${bDif.toFixed(2)}" readonly></td>
+                    <td><input class="grid-input text-right" value="${bNo.toFixed(2)}"  readonly></td>
+                    <td><input class="grid-input text-right" value="${iva.toFixed(2)}"  readonly></td>
+                </tr>`;
+            });
+
+            document.getElementById('total-count-compras').innerText = lista.length;
+        }
+
+        // ── Render tabla retenciones ────────────────────────────────────────
+        function renderTablaRetenciones(lista) {
+            const tbody = document.getElementById('rows-retenciones');
+            tbody.innerHTML = "";
+            let totalRet = 0;
+
+            lista.forEach(f => {
+                const rets = Array.isArray(f.retenciones) ? f.retenciones : [];
+                rets.forEach(r => {
+                    if (!r.cod_retencion) return;
+                    totalRet++;
+                    tbody.innerHTML += `
+                    <tr>
+                        <td><input class="grid-input" value="${r.cod_retencion || ''}" readonly></td>
+                        <td><input class="grid-input" value="${r.concepto      || ''}" readonly></td>
+                        <td><input class="grid-input text-right" value="${(parseFloat(r.base_imp_ret)   || 0).toFixed(2)}"   readonly></td>
+                        <td><input class="grid-input text-right" value="${(parseFloat(r.porc_retencion) || 0).toFixed(2)}%" readonly></td>
+                        <td><input class="grid-input text-right font-bold text-red-600" value="${(parseFloat(r.valor_retenido) || 0).toFixed(2)}" readonly></td>
+                    </tr>`;
+                });
+            });
+
+            document.getElementById('total-count-ret').innerText = totalRet;
+        }
+
+        // ── Generar XML → llamar al backend y descargar ─────────────────────
+        async function generarXML() {
+            if (facturasData.length === 0) {
+                alert("No hay datos cargados. Primero carga un PDF.");
+                return;
+            }
+
+            setLoader(true, 'Generando XML para SRI DIM...');
+
+            const cabecera = {
+                ruc:         document.getElementById('ruc_entidad').value.trim(),
+                razon_social: document.getElementById('nombre_entidad').value.trim(),
+                periodo:     document.getElementById('periodo').value.trim()   // MM/YYYY
+            };
+
+            // Leer datos actualizados desde las tablas (por si el usuario los editó)
+            const facturasActualizadas = leerFacturasDesdeTabla();
+
+            try {
+                const res = await fetch('/generar_xml', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cabecera, facturas: facturasActualizadas })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.error || 'Error al generar XML');
+                }
+
+                // Obtener nombre de archivo del header o construirlo
+                const disposition = res.headers.get('Content-Disposition') || '';
+                const match = disposition.match(/filename="?([^"]+)"?/);
+                const filename = match ? match[1] : `AT-${cabecera.periodo.replace('/', '')}.xml`;
+
+                const blob = await res.blob();
+                const url  = URL.createObjectURL(blob);
+                const a    = document.createElement('a');
+                a.href     = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                mostrarToast('✅ XML generado: ' + filename);
+
+            } catch (e) {
+                console.error("Error generando XML:", e);
+                alert("Error al generar el XML: " + e.message);
+            } finally {
+                setLoader(false);
+            }
+        }
+
+        // ── Lee los valores actuales de la tabla compras (por si fueron editados) ──
+        function leerFacturasDesdeTabla() {
+            const rows = document.querySelectorAll('#rows-compras tr');
+            const resultado = [];
+
+            rows.forEach((row, i) => {
+                const inputs = row.querySelectorAll('input');
+                if (inputs.length < 10) return;
+
+                const tipoRaw = inputs[3].value.trim();
+                const tipo_comp = tipoRaw.startsWith('02') ? '02' : '01';
+
+                // Buscar retenciones correspondientes a esta factura en facturasData
+                const retenciones = (facturasData[i] && facturasData[i].retenciones)
+                    ? facturasData[i].retenciones
+                    : [];
+
+                resultado.push({
+                    sustento:       inputs[0].value.trim(),
+                    fecha_er:       inputs[1].value.trim(),
+                    ruc_id:         inputs[2].value.trim(),
+                    tipo_comp:      tipo_comp,
+                    num_venta:      inputs[4].value.trim(),
+                    autorizacion:   inputs[5].value.trim(),
+                    base_0:         parseFloat(inputs[6].value) || 0,
+                    base_dif_0:     parseFloat(inputs[7].value) || 0,
+                    base_no_objeto: parseFloat(inputs[8].value) || 0,
+                    monto_iva:      parseFloat(inputs[9].value) || 0,
+                    retenciones:    retenciones
+                });
+            });
+
+            return resultado;
+        }
+
+        // ── Helpers UI ──────────────────────────────────────────────────────
+        function setLoader(visible, msg) {
+            document.getElementById('loader').style.display = visible ? 'flex' : 'none';
+            if (msg) document.getElementById('loader-msg').textContent = msg;
+        }
+
+        function mostrarToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.display = 'block';
+            setTimeout(() => { t.style.display = 'none'; }, 3500);
+        }
+    </script>
+</body>
+</html>
